@@ -44,13 +44,14 @@ tr.now th{background:#ffe14a}
 .seat{fill:#fff}.leg{fill:#a79bd6}.num{font:22px "Dela Gothic One",sans-serif;text-anchor:middle;fill:#1b1238}
 .pick .seat{fill:var(--red)}.pick .num{fill:#fff}
 .trap .seat{fill:var(--bolt)}
+.pick.trap .seat{fill:var(--red);stroke:var(--bolt);stroke-width:4}
 .gone .seat,.gone .leg{fill:none;stroke:#6b5cae;stroke-dasharray:3 3}.gone .num{fill:#8f82c9}
 #msg{position:absolute;inset:27%;display:grid;place-content:center;text-align:center;font-weight:700}
 #act{margin-top:12px;min-height:56px;font-size:18px}
 /* 結果 */
 #pop{position:fixed;inset:0;display:grid;place-content:center;gap:12px;padding:24px;text-align:center;background:#1b1238f2}
 #pop.hit{background:var(--bolt);color:#1b1238;animation:flash .5s}
-#pop .big{font-size:clamp(40px,14vw,72px)}#pop p{font-size:20px;font-weight:700}
+#pop .big{font-size:clamp(40px,14vw,72px)}#pop p{font-size:20px;font-weight:700;white-space:pre-line}
 @keyframes flash{from{background:#fff}}
 @media(prefers-reduced-motion:reduce){#pop.hit{animation:none}}
 </style>
@@ -79,6 +80,7 @@ tr.now th{background:#ffe14a}
     <div class="box">
       <h2>ルール</h2>
       <p>1人がイス1脚に電流を仕掛け、もう1人が座る。これを交代でくり返す（最大8回ずつ）。</p>
+      <p><b>座り直し：</b>「決定する」を押すまでは何度でもOK。動きは相手にも見える。</p>
       <p><b>セーフ：</b>イスの数字がPになり、そのイスは撤去。<br><b>ビリビリ：</b>持ちPが0に。イスは残る。</p>
       <p><b>勝ち：</b>40P先取、または相手に電流を3回食らわせる。イスが残り1脚になったら、Pが多い方の勝ち。</p>
     </div>
@@ -113,7 +115,7 @@ const TOPIC = 'denki-isu-taiketsu/v1/';
 const GOAL = 40, MAX_HITS = 3, INNINGS = 8, CHAIRS = 12;
 
 // ===== ルール（画面と無関係の計算だけ） =====
-// S = {n:更新番号, first:先攻, p:[{id,name},…], phase:'wait|set|sit|zap', seat, log:[{c:イス, hit:ビリビリか}]}
+// S = {n:更新番号, first:先攻, p:[{id,name},…], phase:'wait|set|sit|zap', seat:座っているイス, log:[{c:イス, hit:ビリビリか, trap:電流のイス}]}
 const sitter = (S, t = S.log.length) => (S.first + t) % 2;
 const left = S => Array.from({length: CHAIRS}, (_, i) => i + 1).filter(c => !S.log.some(e => e.c === c && !e.hit));
 const tally = S => S.log.reduce((r, e, t) => {
@@ -137,8 +139,8 @@ const chairNo = c => Number.isInteger(c) && c >= 1 && c <= CHAIRS;
 const person = p => p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.length <= 8;
 const valid = m => !!m && Number.isInteger(m.n) && (m.first === 0 || m.first === 1) && Array.isArray(m.p) && person(m.p[0])
   && (m.phase === 'wait' ? m.p[1] === null : person(m.p[1])) && ['wait', 'set', 'sit', 'zap'].includes(m.phase)
-  && (m.phase === 'zap' ? chairNo(m.seat) : true)
-  && Array.isArray(m.log) && m.log.length <= INNINGS * 2 && m.log.every(e => e && chairNo(e.c) && typeof e.hit === 'boolean');
+  && (m.phase === 'zap' ? chairNo(m.seat) : m.seat == null || chairNo(m.seat))
+  && Array.isArray(m.log) && m.log.length <= INNINGS * 2 && m.log.every(e => e && chairNo(e.c) && typeof e.hit === 'boolean' && (e.trap == null || chairNo(e.trap)));
 
 // ===== この端末の記録（途中で閉じても戻れるように） =====
 const $ = id => document.getElementById(id);
@@ -220,16 +222,17 @@ function render() {
 
   // 今の場面で、自分が何をするか
   const setter = i !== sit;
+  const on = S.phase === 'set' ? pick : S.seat;              // 赤く表示するイス
   const canPick = !end && ((S.phase === 'set' && setter) || (S.phase === 'sit' && !setter));
   const [msg, act] = end ? [end.win < 0 ? '引き分け' : `${S.p[end.win].name}の勝ち`, 'もう一度対戦する']
     : S.phase === 'set' ? (setter ? ['電流を仕掛けるイスを選んでください', pick ? `${pick}番に仕掛ける` : 'イスを選ぶ'] : [`${other}が電流を仕掛けています`, ''])
-    : S.phase === 'sit' ? (setter ? [`${other}が座るイスを選んでいます`, ''] : ['座るイスを選んでください', pick ? `${pick}番に座る` : 'イスを選ぶ'])
-    : setter ? [`${other}が${S.seat}番に座りました`, '電流スイッチを入れる'] : [`${S.seat}番に着席。スイッチを待っています`, ''];
+    : S.phase === 'sit' ? (setter ? [on ? `${other}が${on}番に座っています。まだ動くかも…` : `${other}が座るイスを選んでいます`, '']
+      : on ? ['別のイスを押すと座り直せます', `${on}番で決定する`] : ['座るイスを押してください', 'イスを選ぶ'])
+    : setter ? [`${other}が${S.seat}番に決めました`, '電流スイッチを入れる'] : [`${S.seat}番で決定。スイッチを待っています`, ''];
   $('msg').textContent = msg;
   $('act').textContent = act || '相手の番です';
-  $('act').disabled = !act || (canPick && !pick);
+  $('act').disabled = !act || (canPick && !on);
 
-  const on = canPick ? pick : S.phase === 'zap' ? S.seat : null;
   $('chairs').innerHTML = Array.from({length: CHAIRS}, (_, k) => {
     const c = k + 1, a = c * Math.PI / 6, gone = !chairs.includes(c), trap = !end && setter && S.phase !== 'set' && me.trap === c;
     return `<button data-c="${c}" class="${gone ? 'gone' : ''} ${trap ? 'trap' : ''} ${!end && on === c ? 'pick' : ''}" ${canPick && !gone ? '' : 'disabled'} aria-pressed="${on === c}"
@@ -244,21 +247,25 @@ function render() {
     const e = S.log.at(-1), who = sitter(S, S.log.length - 1);
     $('pop').className = e.hit ? 'hit' : '';
     $('popT').textContent = e.hit ? 'ビリビリ！' : 'セーフ！';
-    $('popP').textContent = (e.hit ? `${S.p[who].name}のPは没収（電流${r[who].hits}回目）` : `${S.p[who].name}に +${e.c}P（合計${r[who].pts}P）`)
-      + (end ? `　${end.why}で決着。${end.win < 0 ? '引き分け！' : `${S.p[end.win].name}の勝ち！ 賞金${r[end.win].pts}万円（気分だけ）`}` : '');
+    $('popP').textContent = (e.hit ? `${S.p[who].name}のPは没収（電流${r[who].hits}回目）` : `${S.p[who].name}に +${e.c}P（合計${r[who].pts}P）` + (e.trap ? `\n電流は${e.trap}番でした` : ''))
+      + (end ? `\n${end.why}で決着。${end.win < 0 ? '引き分け！' : `${S.p[end.win].name}の勝ち！ 賞金${r[end.win].pts}万円（気分だけ）`}` : '');
     $('pop').hidden = false; $('popB').focus();
     if (e.hit) navigator.vibrate?.(600);
   }
 }
 
 // ===== 操作 =====
-$('chairs').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { pick = +b.dataset.c; render(); } };
+$('chairs').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const c = +b.dataset.c;
+  if (me.S.phase === 'set') { pick = c; render(); }
+  else if (c !== me.S.seat) send({seat: c});                 // 座り直しは相手の画面にもすぐ映る
+};
 $('act').onclick = () => {
   const S = me.S;
   if (judge(S)) { me.trap = null; send({first: 1 - S.first, phase: 'set', seat: null, log: []}); }       // 再戦は先攻交代
-  else if (S.phase === 'set') { me.trap = pick; send({phase: 'sit', seat: null}); }                       // 仕掛けた番号は相手に送らない
-  else if (S.phase === 'sit') send({phase: 'zap', seat: pick});
-  else { const hit = me.trap === S.seat; me.trap = null; send({phase: 'set', seat: null, log: [...S.log, {c: S.seat, hit}]}); }
+  else if (S.phase === 'set') { me.trap = pick; send({phase: 'sit', seat: null}); }                       // 仕掛けた番号は、スイッチを入れるまで相手に送らない
+  else if (S.phase === 'sit') send({phase: 'zap'});
+  else { const trap = me.trap, hit = trap === S.seat; me.trap = null; send({phase: 'set', seat: null, log: [...S.log, {c: S.seat, hit, trap}]}); }
 };
 $('popB').onclick = () => { $('pop').hidden = true; };
 function enter(room, S) {
