@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>電気イス対決</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1b1238;--panel:#2b1f57;--line:#5a4a9a;--ink:#fff;--sub:#cfc6f2;--red:#e0262b;--bolt:#ffe14a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;min-height:100dvh;color:var(--ink);font:16px/1.55 system-ui,"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;
+  background:radial-gradient(90% 50% at 50% 45%,#4a35a8,transparent),var(--bg)}
+main{max-width:480px;margin:auto;padding:12px 16px 24px}
+h1,h2,.big{font-family:"Dela Gothic One",system-ui,sans-serif;font-weight:400;line-height:1.15;margin:0}
+h1{font-size:44px}h2{font-size:24px}
+p{margin:8px 0}.sub{color:var(--sub);font-size:14px}
+button,input{font:inherit;font-weight:700;min-height:48px;width:100%;border-radius:10px}
+button{border:0;background:var(--red);color:#fff;cursor:pointer}
+button.quiet{background:none;border:1px solid var(--line);font-weight:400}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--bolt);outline-offset:2px}
+input{border:1px solid var(--line);background:#fff;color:#1b1238;padding:0 12px}
+label{display:block;margin:16px 0 4px;font-weight:700}
+.box{background:var(--panel);border-radius:14px;padding:16px;margin-top:16px}
+.hero{display:block;width:150px;margin:20px auto 4px}
+#code{font-size:44px;letter-spacing:.12em;text-align:center}
+#err{background:#fff;color:#a5080d;border-radius:10px;padding:10px 12px;font-weight:700}
+header{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--sub)}
+header button{width:auto;min-height:44px;padding:0 12px;font-size:14px}
+/* 得点表 */
+table{width:100%;border-collapse:collapse;table-layout:fixed;background:#fff;color:#17122b;margin:8px 0;font-size:14px;text-align:center}
+th,td{border:1px solid #8d88a3;padding:4px 0;height:30px}
+thead th{background:#5b5870;color:#fff}thead th:last-child{background:var(--red)}
+th:first-child{width:27%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:4px}
+td:last-child,thead th:last-child{width:15%}td:last-child{font:22px/1 "Dela Gothic One",sans-serif}
+tr.now th{background:#ffe14a}
+.hits{display:block;height:16px}.hits svg,td svg{width:14px;height:14px;fill:#b9b5c9;vertical-align:middle}.hits .on,td svg{fill:var(--red)}
+/* イスの輪 */
+#ring{position:relative;aspect-ratio:1;max-width:min(100%,56dvh);min-width:300px;margin:auto}
+#ring button{position:absolute;width:17.5%;height:20%;min-height:0;padding:0;background:none;transform:translate(-50%,-50%);opacity:1}
+#ring svg{width:100%;height:100%;overflow:visible}
+.seat{fill:#fff}.leg{fill:#a79bd6}.num{font:22px "Dela Gothic One",sans-serif;text-anchor:middle;fill:#1b1238}
+.pick .seat{fill:var(--red)}.pick .num{fill:#fff}
+.trap .seat{fill:var(--bolt)}
+.gone .seat,.gone .leg{fill:none;stroke:#6b5cae;stroke-dasharray:3 3}.gone .num{fill:#8f82c9}
+#msg{position:absolute;inset:27%;display:grid;place-content:center;text-align:center;font-weight:700}
+#act{margin-top:12px;min-height:56px;font-size:18px}
+/* 結果 */
+#pop{position:fixed;inset:0;display:grid;place-content:center;gap:12px;padding:24px;text-align:center;background:#1b1238f2}
+#pop.hit{background:var(--bolt);color:#1b1238;animation:flash .5s}
+#pop .big{font-size:clamp(40px,14vw,72px)}#pop p{font-size:20px;font-weight:700}
+@keyframes flash{from{background:#fff}}
+@media(prefers-reduced-motion:reduce){#pop.hit{animation:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="bolt" viewBox="0 0 20 20"><path d="M12 0 3 11h6l-2 9 10-12h-6z"/></symbol>
+  <symbol id="chair" viewBox="0 0 60 70"><path class="leg" d="M10 46h6v23h-6zM44 46h6v23h-6z"/><path class="seat" d="M12 2h36a3 3 0 0 1 3 3v31H9V5a3 3 0 0 1 3-3zM5 38h50v10H5z"/></symbol>
+</svg>
+<main>
+  <p id="err" role="alert" hidden></p>
+
+  <section id="lobby" hidden>
+    <svg class="hero" viewBox="0 0 60 70" aria-hidden="true"><path fill="#a79bd6" d="M10 46h6v23h-6zM44 46h6v23h-6z"/><path fill="#fff" d="M12 2h36a3 3 0 0 1 3 3v31H9V5a3 3 0 0 1 3-3zM5 38h50v10H5z"/><path fill="#ffe14a" stroke="#1b1238" d="M33 5 20 22h8l-3 13 15-18h-8z"/></svg>
+    <h1 style="text-align:center">電気イス対決</h1>
+    <p style="text-align:center">相手の仕掛けた電流をよけて、点を集めろ。</p>
+    <div class="box">
+      <label for="name" style="margin-top:0">ニックネーム</label>
+      <input id="name" maxlength="8" autocomplete="off" placeholder="8文字まで">
+      <p class="sub">公開の中継サービスを通るので、本名は入れないでください。</p>
+      <div id="makeBox"><button id="make">部屋を作る</button></div>
+      <label for="room">部屋番号で入る</label>
+      <input id="room" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="6文字">
+      <button id="join" style="margin-top:8px">部屋に入る</button>
+    </div>
+    <div class="box">
+      <h2>ルール</h2>
+      <p>1人がイス1脚に電流を仕掛け、もう1人が座る。これを交代でくり返す（最大8回ずつ）。</p>
+      <p><b>セーフ：</b>イスの数字がPになり、そのイスは撤去。<br><b>ビリビリ：</b>持ちPが0に。イスは残る。</p>
+      <p><b>勝ち：</b>40P先取、または相手に電流を3回食らわせる。イスが残り1脚になったら、Pが多い方の勝ち。</p>
+    </div>
+  </section>
+
+  <section id="busy" class="box" hidden><p>部屋につないでいます…</p><button class="quiet leave">やめる</button></section>
+
+  <section id="wait" class="box" hidden>
+    <h2>相手を待っています</h2>
+    <p>この部屋番号かリンクを相手に送ってください。</p>
+    <p id="code" class="big"></p>
+    <button id="share">招待リンクを送る</button>
+    <p id="link" class="sub" style="overflow-wrap:anywhere;user-select:all"></p>
+    <button class="quiet leave">やめる</button>
+  </section>
+
+  <section id="game" hidden>
+    <header><span id="net" role="status"></span><button class="quiet leave">退出</button></header>
+    <table><thead><tr><th>なまえ</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>合計</th></tr></thead><tbody id="score"></tbody></table>
+    <div id="ring"><div id="chairs"></div><div id="msg" role="status"></div></div>
+    <button id="act"></button>
+  </section>
+</main>
+<div id="pop" hidden><div class="big" id="popT"></div><p id="popP"></p><button id="popB">つぎへ</button></div>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js" integrity="sha384-gf4djWDygxMaQPbjYqXMQ5debULwSwvKASjpxbwePfeJXOWp/h4naSWT4LEX5FwM" crossorigin="anonymous"></script>
+<script>
+{
+// ===== 設定 =====
+const RELAY = 'wss://broker.emqx.io:8084/mqtt';   // 登録不要・無料の公開中継サービス
+const TOPIC = 'denki-isu-taiketsu/v1/';
+const GOAL = 40, MAX_HITS = 3, INNINGS = 8, CHAIRS = 12;
+
+// ===== ルール（画面と無関係の計算だけ） =====
+// S = {n:更新番号, first:先攻, p:[{id,name},…], phase:'wait|set|sit|zap', seat, log:[{c:イス, hit:ビリビリか}]}
+const sitter = (S, t = S.log.length) => (S.first + t) % 2;
+const left = S => Array.from({length: CHAIRS}, (_, i) => i + 1).filter(c => !S.log.some(e => e.c === c && !e.hit));
+const tally = S => S.log.reduce((r, e, t) => {
+  const p = r[sitter(S, t)];
+  if (e.hit) { p.pts = 0; p.hits++; } else p.pts += e.c;
+  return r;
+}, [{pts: 0, hits: 0}, {pts: 0, hits: 0}]);
+// 決着していなければ null。win は 0/1、引き分けは -1
+function judge(S) {
+  const r = tally(S);
+  for (const i of [0, 1]) {
+    if (r[i].hits >= MAX_HITS) return {win: 1 - i, why: `電流${MAX_HITS}回`};
+    if (r[i].pts >= GOAL) return {win: i, why: `${GOAL}P先取`};
+  }
+  // ビリビリは2人で最大4回・セーフは最大11回なので、8回（16手）を使い切る前に必ず決着する
+  if (left(S).length > 1) return null;
+  return {win: r[0].pts === r[1].pts ? -1 : r[0].pts > r[1].pts ? 0 : 1, why: 'イスが残り1脚'};
+}
+// 公開の中継を通るので、届いたデータは形を確かめてから使う
+const chairNo = c => Number.isInteger(c) && c >= 1 && c <= CHAIRS;
+const person = p => p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.length <= 8;
+const valid = m => !!m && Number.isInteger(m.n) && (m.first === 0 || m.first === 1) && Array.isArray(m.p) && person(m.p[0])
+  && (m.phase === 'wait' ? m.p[1] === null : person(m.p[1])) && ['wait', 'set', 'sit', 'zap'].includes(m.phase)
+  && (m.phase === 'zap' ? chairNo(m.seat) : true)
+  && Array.isArray(m.log) && m.log.length <= INNINGS * 2 && m.log.every(e => e && chairNo(e.c) && typeof e.hit === 'boolean');
+
+// ===== この端末の記録（途中で閉じても戻れるように） =====
+const $ = id => document.getElementById(id);
+let me = {id: Math.random().toString(36).slice(2), name: '', room: '', S: null, trap: null, seen: 0};
+try { me = {...me, ...JSON.parse(localStorage.getItem('denki') || '{}')}; } catch {}
+const save = () => { try { localStorage.setItem('denki', JSON.stringify(me)); } catch {} };
+let net = null, pick = null;
+const mine = () => me.S.p.findIndex(p => p?.id === me.id);
+
+// ===== 通信 =====
+// 1つの場面で書き込むのは必ず片方だけ。更新番号 n が大きい方が最新
+const pub = () => net.publish(TOPIC + me.room, JSON.stringify(me.S), {qos: 1, retain: true});
+function send(change) { me.S = {...me.S, ...change, n: me.S.n + 1}; pick = null; save(); pub(); render(); }
+
+function receive(text) {
+  let m; try { m = JSON.parse(text); } catch { return; }
+  if (!valid(m)) return;
+  if (me.S && m.n < me.S.n) return pub();                    // 相手が古い → 最新を送り直す
+  const inRoom = m.p.some(p => p?.id === me.id);
+  if (!inRoom && m.phase !== 'wait') return leave('この部屋はもう2人います。');
+  if (me.S && m.n > me.S.n) pick = null;
+  me.S = m;
+  if (!inRoom) return send({p: [m.p[0], {id: me.id, name: me.name}], phase: 'set'}); // 入室
+  save(); render();
+}
+
+function connect() {
+  if (!window.mqtt) return leave('通信の部品を読み込めませんでした。電波を確認して開き直してください。');
+  history.replaceState(null, '', '#' + me.room);
+  const c = net = mqtt.connect(RELAY, {keepalive: 15, reconnectPeriod: 2000, connectTimeout: 8000, resubscribe: false});
+  const topic = TOPIC + me.room;
+  const slow = setTimeout(() => net === c && !me.S && leave('部屋が見つからないか、つながりませんでした。番号と電波を確認してください。'), 15000);
+  c.on('connect', () => c.subscribe([topic, topic + '/hi'], {qos: 1}, err => {
+    if (err || net !== c) return;
+    c.publish(topic + '/hi', '1');                           // 「最新の状態をください」
+    if (me.S) setTimeout(() => net === c && c.connected && pub(), 1500); // 中継側に記録がない時の備え
+    render();
+  }));
+  c.on('message', (t, b) => {
+    if (net !== c) return;
+    if (t !== topic) { if (me.S) pub(); return; }
+    receive(b.toString());
+    if (me.S) clearTimeout(slow);
+  });
+  c.on('close', render);
+  c.on('error', () => {});                                   // 自動で再接続する。状態は画面上部に表示
+  render();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && net && !net.connected) net.reconnect(); });
+
+function leave(why = '') {
+  const c = net; net = null;
+  // 誰も使わない部屋の記録は中継から消す
+  if (c && me.S && mine() >= 0 && (me.S.phase === 'wait' || judge(me.S))) c.publish(TOPIC + me.room, '', {qos: 1, retain: true}, () => c.end());
+  else c?.end();
+  Object.assign(me, {room: '', S: null, trap: null, seen: 0}); pick = null; save();
+  history.replaceState(null, '', location.pathname + location.search);
+  $('pop').hidden = true;
+  render(); showErr(why);
+}
+
+// ===== 画面 =====
+const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const bolt = on => `<svg class="${on ? 'on' : ''}" aria-hidden="true"><use href="#bolt"/></svg>`;
+function showErr(t) { $('err').textContent = t; $('err').hidden = !t; }
+
+function render() {
+  const S = me.S, view = !me.room ? 'lobby' : !S ? 'busy' : S.phase === 'wait' ? 'wait' : 'game';
+  for (const v of ['lobby', 'busy', 'wait', 'game']) $(v).hidden = v !== view;
+  if (view === 'wait') { $('code').textContent = me.room; $('link').textContent = location.href; }
+  if (view !== 'game') return;
+
+  const i = mine(), end = judge(S), sit = sitter(S), r = tally(S), chairs = left(S), other = S.p[1 - i].name;
+  $('net').textContent = net?.connected ? `部屋 ${me.room}` : '電波が切れました。つなぎ直しています…';
+
+  // 得点表：先攻を上に
+  $('score').innerHTML = [S.first, 1 - S.first].map((p, row) => `<tr class="${!end && p === sit ? 'now' : ''}"><th>${esc(S.p[p].name)}<span class="hits" role="img" aria-label="電流${r[p].hits}回">${[0, 1, 2].map(k => bolt(k < r[p].hits)).join('')}</span></th>${
+    Array.from({length: INNINGS}, (_, k) => { const e = S.log[k * 2 + row]; return `<td>${!e ? '' : e.hit ? bolt(true) : e.c}</td>`; }).join('')}<td>${r[p].pts}</td></tr>`).join('');
+
+  // 今の場面で、自分が何をするか
+  const setter = i !== sit;
+  const canPick = !end && ((S.phase === 'set' && setter) || (S.phase === 'sit' && !setter));
+  const [msg, act] = end ? [end.win < 0 ? '引き分け' : `${S.p[end.win].name}の勝ち`, 'もう一度対戦する']
+    : S.phase === 'set' ? (setter ? ['電流を仕掛けるイスを選んでください', pick ? `${pick}番に仕掛ける` : 'イスを選ぶ'] : [`${other}が電流を仕掛けています`, ''])
+    : S.phase === 'sit' ? (setter ? [`${other}が座るイスを選んでいます`, ''] : ['座るイスを選んでください', pick ? `${pick}番に座る` : 'イスを選ぶ'])
+    : setter ? [`${other}が${S.seat}番に座りました`, '電流スイッチを入れる'] : [`${S.seat}番に着席。スイッチを待っています`, ''];
+  $('msg').textContent = msg;
+  $('act').textContent = act || '相手の番です';
+  $('act').disabled = !act || (canPick && !pick);
+
+  const on = canPick ? pick : S.phase === 'zap' ? S.seat : null;
+  $('chairs').innerHTML = Array.from({length: CHAIRS}, (_, k) => {
+    const c = k + 1, a = c * Math.PI / 6, gone = !chairs.includes(c), trap = !end && setter && S.phase !== 'set' && me.trap === c;
+    return `<button data-c="${c}" class="${gone ? 'gone' : ''} ${trap ? 'trap' : ''} ${!end && on === c ? 'pick' : ''}" ${canPick && !gone ? '' : 'disabled'} aria-pressed="${on === c}"
+      aria-label="${c}番${gone ? ' 撤去済み' : trap ? ' 電流あり' : ''}" style="left:${50 + 41 * Math.sin(a)}%;top:${50 - 40 * Math.cos(a)}%">
+      <svg viewBox="0 0 60 70"><path class="leg" d="M10 46h6v23h-6zM44 46h6v23h-6z"/><path class="seat" d="M12 2h36a3 3 0 0 1 3 3v31H9V5a3 3 0 0 1 3-3zM5 38h50v10H5z"/><text class="num" x="30" y="28">${c}</text></svg></button>`;
+  }).join('');
+
+  // 新しい結果が出たら、2台とも大きく表示
+  if (S.log.length < me.seen) { me.seen = S.log.length; $('pop').hidden = true; save(); }
+  if (S.log.length > me.seen) {
+    me.seen = S.log.length; save();
+    const e = S.log.at(-1), who = sitter(S, S.log.length - 1);
+    $('pop').className = e.hit ? 'hit' : '';
+    $('popT').textContent = e.hit ? 'ビリビリ！' : 'セーフ！';
+    $('popP').textContent = (e.hit ? `${S.p[who].name}のPは没収（電流${r[who].hits}回目）` : `${S.p[who].name}に +${e.c}P（合計${r[who].pts}P）`)
+      + (end ? `　${end.why}で決着。${end.win < 0 ? '引き分け！' : `${S.p[end.win].name}の勝ち！ 賞金${r[end.win].pts}万円（気分だけ）`}` : '');
+    $('pop').hidden = false; $('popB').focus();
+    if (e.hit) navigator.vibrate?.(600);
+  }
+}
+
+// ===== 操作 =====
+$('chairs').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { pick = +b.dataset.c; render(); } };
+$('act').onclick = () => {
+  const S = me.S;
+  if (judge(S)) { me.trap = null; send({first: 1 - S.first, phase: 'set', seat: null, log: []}); }       // 再戦は先攻交代
+  else if (S.phase === 'set') { me.trap = pick; send({phase: 'sit', seat: null}); }                       // 仕掛けた番号は相手に送らない
+  else if (S.phase === 'sit') send({phase: 'zap', seat: pick});
+  else { const hit = me.trap === S.seat; me.trap = null; send({phase: 'set', seat: null, log: [...S.log, {c: S.seat, hit}]}); }
+};
+$('popB').onclick = () => { $('pop').hidden = true; };
+function enter(room, S) {
+  const name = $('name').value.trim();
+  if (!name) { showErr('ニックネームを入れてください。'); return $('name').focus(); }
+  showErr(''); Object.assign(me, {name, room, S: S && S(name), trap: null, seen: 0}); save(); connect();
+}
+const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';                // 見間違えやすい I O 0 1 は使わない
+$('make').onclick = () => enter([...crypto.getRandomValues(new Uint8Array(6))].map(x => ABC[x % ABC.length]).join(''),
+  name => ({n: 1, first: Math.random() < .5 ? 0 : 1, p: [{id: me.id, name}, null], phase: 'wait', seat: null, log: []}));
+$('join').onclick = () => {
+  const room = $('room').value.trim().toUpperCase();
+  if (!/^[A-Z2-9]{6}$/.test(room)) { showErr('部屋番号は6文字です。'); return $('room').focus(); }
+  enter(room, null);
+};
+$('share').onclick = async () => {
+  const url = location.href;
+  try { if (navigator.share) await navigator.share({title: '電気イス対決', url}); else { await navigator.clipboard.writeText(url); $('share').textContent = 'コピーしました'; } }
+  catch {}                                                    // 共有をやめた時など。下のリンクを手でコピーできる
+};
+// 退出は押し間違い防止で2回押し
+for (const b of document.querySelectorAll('.leave')) b.onclick = () => {
+  if (b.dataset.sure || !me.S || me.S.phase === 'wait' || judge(me.S)) { delete b.dataset.sure; b.textContent = '退出'; return leave(); }
+  b.dataset.sure = 1; b.textContent = '本当に退出？';
+  setTimeout(() => { delete b.dataset.sure; b.textContent = '退出'; }, 3000);
+};
+window.onhashchange = () => location.reload();
+
+// ===== 開始 =====
+const invited = location.hash.slice(1).toUpperCase();
+$('name').value = me.name;
+if (me.room && (!invited || invited === me.room)) connect();  // 途中の対戦に戻る
+else {
+  Object.assign(me, {room: '', S: null, trap: null, seen: 0});
+  if (/^[A-Z2-9]{6}$/.test(invited)) { $('room').value = invited; $('makeBox').hidden = true; } // 招待リンクから来た人
+  render();
+}
+}
+</script>
+</body>
+</html>
