@@ -37,8 +37,11 @@ th:first-child{width:27%;overflow:hidden;white-space:nowrap;text-overflow:ellips
 td:last-child,thead th:last-child{width:15%}td:last-child{font:22px/1 "Dela Gothic One",sans-serif}
 tr.now th{background:#ffe14a}
 .hits{display:block;height:16px}.hits svg,td svg{width:14px;height:14px;fill:#b9b5c9;vertical-align:middle}.hits .on,td svg{fill:var(--red)}
-/* イスの輪 */
-#ring{position:relative;aspect-ratio:1;max-width:min(100%,56dvh);min-width:300px;margin:auto}
+/* 誰の番かの帯 */
+#turn{margin:0 0 8px;padding:6px 12px;border-radius:10px;text-align:center;font-weight:700;background:var(--panel);color:var(--sub)}
+#turn.me{background:var(--bolt);color:#1b1238}
+/* イスの輪（得点表とボタンを引いた残りの高さに収める） */
+#ring{position:relative;aspect-ratio:1;max-width:min(100%,max(230px,100dvh - 324px));margin:auto}
 #ring button{position:absolute;width:17.5%;height:20%;min-height:0;padding:0;background:none;transform:translate(-50%,-50%);opacity:1}
 #ring svg{width:100%;height:100%;overflow:visible}
 .seat{fill:#fff}.leg{fill:#a79bd6}.num{font:22px "Dela Gothic One",sans-serif;text-anchor:middle;fill:#1b1238}
@@ -47,13 +50,22 @@ tr.now th{background:#ffe14a}
 .pick.trap .seat{fill:var(--red);stroke:var(--bolt);stroke-width:4}
 .gone .seat,.gone .leg{fill:none;stroke:#6b5cae;stroke-dasharray:3 3}.gone .num{fill:#8f82c9}
 #msg{position:absolute;inset:27%;display:grid;place-content:center;text-align:center;font-weight:700}
-#act{margin-top:12px;min-height:56px;font-size:18px}
+#act{position:sticky;bottom:12px;margin-top:12px;min-height:56px;font-size:18px}
+#act:disabled{opacity:1;background:#5c1a3a;color:#d9c3d6}
+main:has(#game:not([hidden])){padding-bottom:12px}
+@media(max-height:600px){#msg{font-size:14px;line-height:1.4;inset:24%}}
 /* 結果 */
 #pop{position:fixed;inset:0;display:grid;place-content:center;gap:12px;padding:24px;text-align:center;background:#1b1238f2}
+#pop.count{background:#1b1238}
 #pop.hit{background:var(--bolt);color:#1b1238;animation:flash .5s}
+#pop.hit>*{animation:shake .5s}
+#popC{width:110px;margin:auto;overflow:visible}
+#pop.count .seat{fill:var(--red)}#pop.count .num,#pop.hit .num{fill:#fff}
+#pop.hit .seat{fill:var(--red);stroke:#fff;stroke-width:3}#pop.hit #popC{filter:drop-shadow(0 0 14px #fff)}#pop.hit .leg{fill:#1b1238}
 #pop .big{font-size:clamp(40px,14vw,72px)}#pop p{font-size:20px;font-weight:700;white-space:pre-line}
 @keyframes flash{from{background:#fff}}
-@media(prefers-reduced-motion:reduce){#pop.hit{animation:none}}
+@keyframes shake{20%,60%{transform:translateX(-12px)}40%,80%{transform:translateX(12px)}}
+@media(prefers-reduced-motion:reduce){#pop.hit,#pop.hit>*{animation:none}}
 </style>
 </head>
 <body>
@@ -100,11 +112,12 @@ tr.now th{background:#ffe14a}
   <section id="game" hidden>
     <header><span id="net" role="status"></span><button class="quiet leave">退出</button></header>
     <table><thead><tr><th>なまえ</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>合計</th></tr></thead><tbody id="score"></tbody></table>
+    <p id="turn"></p>
     <div id="ring"><div id="chairs"></div><div id="msg" role="status"></div></div>
     <button id="act"></button>
   </section>
 </main>
-<div id="pop" hidden><div class="big" id="popT"></div><p id="popP"></p><button id="popB">つぎへ</button></div>
+<div id="pop" hidden><svg id="popC" viewBox="0 0 60 70" aria-hidden="true"><path class="leg" d="M10 46h6v23h-6zM44 46h6v23h-6z"/><path class="seat" d="M12 2h36a3 3 0 0 1 3 3v31H9V5a3 3 0 0 1 3-3zM5 38h50v10H5z"/><text class="num" id="popN" x="30" y="28"></text></svg><div class="big" id="popT"></div><p id="popP"></p><button id="popB">つぎへ</button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js" integrity="sha384-gf4djWDygxMaQPbjYqXMQ5debULwSwvKASjpxbwePfeJXOWp/h4naSWT4LEX5FwM" crossorigin="anonymous"></script>
 <script>
@@ -147,7 +160,7 @@ const $ = id => document.getElementById(id);
 let me = {id: Math.random().toString(36).slice(2), name: '', room: '', S: null, trap: null, seen: 0};
 try { me = {...me, ...JSON.parse(localStorage.getItem('denki') || '{}')}; } catch {}
 const save = () => { try { localStorage.setItem('denki', JSON.stringify(me)); } catch {} };
-let net = null, pick = null;
+let net = null, pick = null, timer = null;                    // timer：結果を出す前の「3・2・1」
 const mine = () => me.S.p.findIndex(p => p?.id === me.id);
 
 // ===== 通信 =====
@@ -198,7 +211,7 @@ function leave(why = '') {
   else c?.end();
   Object.assign(me, {room: '', S: null, trap: null, seen: 0}); pick = null; save();
   history.replaceState(null, '', location.pathname + location.search);
-  $('pop').hidden = true;
+  stopCount(); $('pop').hidden = true;
   render(); showErr(why);
 }
 
@@ -206,6 +219,8 @@ function leave(why = '') {
 const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const bolt = on => `<svg class="${on ? 'on' : ''}" aria-hidden="true"><use href="#bolt"/></svg>`;
 function showErr(t) { $('err').textContent = t; $('err').hidden = !t; }
+
+function stopCount() { clearTimeout(timer); timer = null; }
 
 function render() {
   const S = me.S, view = !me.room ? 'lobby' : !S ? 'busy' : S.phase === 'wait' ? 'wait' : 'game';
@@ -216,8 +231,9 @@ function render() {
   const i = mine(), end = judge(S), sit = sitter(S), r = tally(S), chairs = left(S), other = S.p[1 - i].name;
   $('net').textContent = net?.connected ? `部屋 ${me.room}` : '電波が切れました。つなぎ直しています…';
 
-  // 得点表：先攻を上に
-  $('score').innerHTML = [S.first, 1 - S.first].map((p, row) => `<tr class="${!end && p === sit ? 'now' : ''}"><th>${esc(S.p[p].name)}<span class="hits" role="img" aria-label="電流${r[p].hits}回">${[0, 1, 2].map(k => bolt(k < r[p].hits)).join('')}</span></th>${
+  // 得点表：先攻を上に。黄色は、いま操作する番の人
+  const actor = S.phase === 'sit' ? sit : 1 - sit;
+  $('score').innerHTML = [S.first, 1 - S.first].map((p, row) => `<tr class="${!end && p === actor ? 'now' : ''}"><th>${esc(S.p[p].name)}<span class="hits" role="img" aria-label="電流${r[p].hits}回">${[0, 1, 2].map(k => bolt(k < r[p].hits)).join('')}</span></th>${
     Array.from({length: INNINGS}, (_, k) => { const e = S.log[k * 2 + row]; return `<td>${!e ? '' : e.hit ? bolt(true) : e.c}</td>`; }).join('')}<td>${r[p].pts}</td></tr>`).join('');
 
   // 今の場面で、自分が何をするか
@@ -229,6 +245,9 @@ function render() {
     : S.phase === 'sit' ? (setter ? [on ? `${other}が${on}番に座っています。まだ動くかも…` : `${other}が座るイスを選んでいます`, '']
       : on ? ['別のイスを押すと座り直せます', `${on}番で決定する`] : ['座るイスを押してください', 'イスを選ぶ'])
     : setter ? [`${other}が${S.seat}番に決めました`, '電流スイッチを入れる'] : [`${S.seat}番で決定。スイッチを待っています`, ''];
+  $('turn').hidden = !!end;
+  $('turn').className = act ? 'me' : '';
+  $('turn').textContent = act ? `⚡ あなたの番：${{set: '仕掛ける', sit: '座る', zap: 'スイッチを入れる'}[S.phase]}` : '相手を待っています';
   $('msg').textContent = msg;
   $('act').textContent = act || '相手の番です';
   $('act').disabled = !act || (canPick && !on);
@@ -240,18 +259,31 @@ function render() {
       <svg viewBox="0 0 60 70"><path class="leg" d="M10 46h6v23h-6zM44 46h6v23h-6z"/><path class="seat" d="M12 2h36a3 3 0 0 1 3 3v31H9V5a3 3 0 0 1 3-3zM5 38h50v10H5z"/><text class="num" x="30" y="28">${c}</text></svg></button>`;
   }).join('');
 
-  // 新しい結果が出たら、2台とも大きく表示
-  if (S.log.length < me.seen) { me.seen = S.log.length; $('pop').hidden = true; save(); }
-  if (S.log.length > me.seen) {
-    me.seen = S.log.length; save();
-    const e = S.log.at(-1), who = sitter(S, S.log.length - 1);
-    $('pop').className = e.hit ? 'hit' : '';
-    $('popT').textContent = e.hit ? 'ビリビリ！' : 'セーフ！';
-    $('popP').textContent = (e.hit ? `${S.p[who].name}のPは没収（電流${r[who].hits}回目）` : `${S.p[who].name}に +${e.c}P（合計${r[who].pts}P）` + (e.trap ? `\n電流は${e.trap}番でした` : ''))
-      + (end ? `\n${end.why}で決着。${end.win < 0 ? '引き分け！' : `${S.p[end.win].name}の勝ち！ 賞金${r[end.win].pts}万円（気分だけ）`}` : '');
-    $('pop').hidden = false; $('popB').focus();
-    if (e.hit) navigator.vibrate?.(600);
-  }
+  // 新しい結果が出たら、2台とも「3・2・1」とためてから大きく表示
+  if (S.log.length < me.seen) { stopCount(); me.seen = S.log.length; $('pop').hidden = true; save(); }
+  if (S.log.length > me.seen && !timer) countdown(S, 3);
+}
+
+function countdown(S, sec) {
+  const e = S.log.at(-1);
+  $('pop').className = 'count';
+  $('popN').textContent = e.c;
+  $('popT').textContent = sec;
+  $('popP').textContent = `${S.p[sitter(S, S.log.length - 1)].name}は${e.c}番。電流は…？`;
+  $('popB').hidden = true; $('pop').hidden = false;
+  timer = setTimeout(() => sec > 1 ? countdown(S, sec - 1) : reveal(S), 800);
+}
+
+function reveal(S) {
+  stopCount();
+  me.seen = S.log.length; save();                            // 見せ終わってから記録（途中で閉じても結果を見逃さない）
+  const e = S.log.at(-1), who = sitter(S, S.log.length - 1), r = tally(S), end = judge(S);
+  $('pop').className = e.hit ? 'hit' : '';
+  $('popT').textContent = e.hit ? 'ビリビリ！' : 'セーフ！';
+  $('popP').textContent = (e.hit ? `${S.p[who].name}のPは没収（電流${r[who].hits}回目）` : `${S.p[who].name}に +${e.c}P（合計${r[who].pts}P）` + (e.trap ? `\n電流は${e.trap}番でした` : ''))
+    + (end ? `\n${end.why}で決着。${end.win < 0 ? '引き分け！' : `${S.p[end.win].name}の勝ち！ 賞金${r[end.win].pts}万円（気分だけ）`}` : '');
+  $('popB').hidden = false; $('popB').focus();
+  if (e.hit) navigator.vibrate?.(600);
 }
 
 // ===== 操作 =====
